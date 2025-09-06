@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stream Ninja Overlay</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            font-family: 'Poppins', sans-serif;
+            overflow: hidden;
+        }
+
+        /* Contador de viewers */
+        .viewer-counter {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, rgba(17, 25, 40, 0.95) 0%, rgba(17, 25, 40, 0.85) 100%);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 12px 16px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            min-width: 100px;
+        }
+
+        .viewer-total {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #e2e8f0;
+            font-weight: 600;
+            font-size: 18px;
+        }
+
+        .viewer-icon {
+            width: 20px;
+            height: 20px;
+            background: linear-gradient(45deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        /* Chat container */
+        .chat-container {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            width: 300px;
+            max-height: 80vh;
+            overflow: hidden;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .chat-message {
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.95) 0%, rgba(30, 41, 59, 0.85) 100%);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 12px;
+            margin-bottom: 10px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            transform: translateX(-100%);
+            animation: slideIn 0.5s ease-out forwards;
+            position: relative;
+            overflow: hidden;
+            opacity: 0;
+        }
+
+        .chat-message.show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .chat-message::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--platform-color, #667eea);
+            border-radius: 16px 16px 0 0;
+        }
+
+        .chat-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 2px solid var(--platform-color, #667eea);
+            object-fit: cover;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            flex-shrink: 0;
+            background: var(--platform-color, #667eea);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 16px;
+        }
+
+        .user-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .user-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .username {
+            font-weight: 600;
+            color: #ffffff;
+            font-size: 16px;
+            margin: 0;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .platform-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            font-weight: bold;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+            background: var(--platform-color, #667eea);
+            color: white;
+            font-size: 10px;
+        }
+
+        .message-content {
+            color: #e2e8f0;
+            font-size: 16px;
+            line-height: 1.4;
+            margin: 0;
+            word-wrap: break-word;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Colores por plataforma */
+        .platform-twitch { --platform-color: #9146ff; }
+        .platform-youtube { --platform-color: #ff0000; }
+        .platform-facebook { --platform-color: #1877f2; }
+        .platform-tiktok { --platform-color: #fe2c55; }
+        .platform-instagram { --platform-color: #e4405f; }
+        .platform-kick { --platform-color: #53fc18; }
+        .platform-discord { --platform-color: #5865f2; }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes slideOut {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(-100%);
+                opacity: 0;
+            }
+        }
+
+        .chat-message.removing {
+            animation: slideOut 0.3s ease-in forwards;
+        }
+
+        /* Efectos especiales para donaciones */
+        .donation, .superchat {
+            background: linear-gradient(135deg, rgba(255, 215, 0, 0.3) 0%, rgba(255, 165, 0, 0.2) 100%);
+            border: 2px solid #ffd700;
+            animation: pulse 2s infinite, slideIn 0.5s ease-out forwards;
+        }
+
+        @keyframes pulse {
+            0%, 100% { 
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3); 
+            }
+            50% { 
+                box-shadow: 0 8px 40px rgba(255, 215, 0, 0.4); 
+            }
+        }
+
+        /* Ocultar elementos por defecto */
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <!-- Contador de viewers -->
+    <div class="viewer-counter" id="viewerCounter" style="display: none;">
+        <div class="viewer-total">
+            <div class="viewer-icon">👁</div>
+            <span id="totalViewers">0</span>
+        </div>
+    </div>
+
+    <!-- Chat container -->
+    <div class="chat-container" id="chatContainer">
+        <!-- Los mensajes se añadirán dinámicamente aquí -->
+    </div>
+
+    <script>
+        // Configuración global
+        let viewerCount = 0;
+        let messageQueue = [];
+        let maxMessages = 8;
+        let messageTimeout = 8000; // 8 segundos
+
+        // Función para obtener el color de la plataforma
+        function getPlatformInfo(source) {
+            const platformMap = {
+                'twitch': { color: '#9146ff', icon: 'T', name: 'Twitch' },
+                'youtube': { color: '#ff0000', icon: '▶', name: 'YouTube' },
+                'facebook': { color: '#1877f2', icon: 'f', name: 'Facebook' },
+                'tiktok': { color: '#fe2c55', icon: '♪', name: 'TikTok' },
+                'instagram': { color: '#e4405f', icon: '●', name: 'Instagram' },
+                'kick': { color: '#53fc18', icon: 'K', name: 'Kick' },
+                'discord': { color: '#5865f2', icon: 'D', name: 'Discord' },
+                'default': { color: '#667eea', icon: '?', name: 'Chat' }
+            };
+
+            const platform = source ? source.toLowerCase() : 'default';
+            return platformMap[platform] || platformMap['default'];
+        }
+
+        // Función para crear un mensaje de chat
+        function createChatMessage(data) {
+            const platform = getPlatformInfo(data.source || data.platform);
+            const messageDiv = document.createElement('div');
+            const isDonation = data.type === 'donation' || data.type === 'superchat' || data.amount;
+            
+            messageDiv.className = `chat-message platform-${platform.name.toLowerCase()}${isDonation ? ' donation' : ''}`;
+            messageDiv.style.setProperty('--platform-color', platform.color);
+
+            // Avatar - usar la imagen del usuario o un placeholder con inicial
+            const avatarContent = data.avatar ? 
+                `<img src="${data.avatar}" alt="Avatar" class="user-avatar">` :
+                `<div class="user-avatar">${(data.username || data.name || 'U').charAt(0).toUpperCase()}</div>`;
+
+            // Badge de donación si aplica
+            const donationBadge = isDonation && data.amount ? 
+                `<div class="platform-badge donation-badge">$${data.amount}</div>` :
+                `<div class="platform-badge">${platform.icon}</div>`;
+
+            messageDiv.innerHTML = `
+                <div class="chat-header">
+                    ${avatarContent}
+                    <div class="user-info">
+                        <div class="user-header">
+                            <p class="username">${data.username || data.name || 'Usuario'}</p>
+                            ${donationBadge}
+                        </div>
+                        <p class="message-content">${data.message || data.text || ''}</p>
+                    </div>
+                </div>
+            `;
+
+            return messageDiv;
+        }
+
+        // Función para añadir mensaje al chat
+        function addMessage(messageElement) {
+            const chatContainer = document.getElementById('chatContainer');
+            
+            // Añadir el nuevo mensaje
+            chatContainer.appendChild(messageElement);
+            
+            // Activar animación
+            setTimeout(() => {
+                messageElement.classList.add('show');
+            }, 50);
+
+            // Remover mensajes antiguos si hay demasiados
+            while (chatContainer.children.length > maxMessages) {
+                const firstMessage = chatContainer.firstChild;
+                if (firstMessage) {
+                    firstMessage.classList.add('removing');
+                    setTimeout(() => {
+                        if (firstMessage.parentNode) {
+                            firstMessage.parentNode.removeChild(firstMessage);
+                        }
+                    }, 300);
+                }
+            }
+
+            // Auto-remover mensaje después del timeout
+            setTimeout(() => {
+                if (messageElement.parentNode) {
+                    messageElement.classList.add('removing');
+                    setTimeout(() => {
+                        if (messageElement.parentNode) {
+                            messageElement.parentNode.removeChild(messageElement);
+                        }
+                    }, 300);
+                }
+            }, messageTimeout);
+        }
+
+        // Función para actualizar el contador de viewers
+        function updateViewerCount(count) {
+            const viewerCounter = document.getElementById('viewerCounter');
+            const totalViewers = document.getElementById('totalViewers');
+            
+            if (count > 0) {
+                viewerCounter.style.display = 'flex';
+                totalViewers.textContent = count.toLocaleString();
+            } else {
+                viewerCounter.style.display = 'none';
+            }
+        }
+
+        // Event listeners para SocialStream.ninja
+        window.addEventListener('message', function(event) {
+            console.log('Received message:', event.data);
+            
+            if (event.data && typeof event.data === 'object') {
+                // Mensaje de chat
+                if (event.data.type === 'chat' || event.data.message || event.data.text) {
+                    const messageElement = createChatMessage(event.data);
+                    addMessage(messageElement);
+                }
+                
+                // Contador de viewers
+                if (event.data.type === 'viewers' || event.data.viewers !== undefined) {
+                    updateViewerCount(event.data.viewers || event.data.count || 0);
+                }
+                
+                // Donaciones
+                if (event.data.type === 'donation' || event.data.type === 'superchat') {
+                    const messageElement = createChatMessage(event.data);
+                    addMessage(messageElement);
+                }
+            }
+        });
+
+        // Función para procesar parámetros URL de SocialStream.ninja
+        function parseURLParams() {
+            const urlParams = new URLSearchParams(window.location.search);
+            
+            // Configuraciones basadas en los parámetros
+            if (urlParams.has('hidebots')) {
+                console.log('Bots will be hidden');
+            }
+            
+            if (urlParams.has('showviewercount')) {
+                document.getElementById('viewerCounter').style.display = 'flex';
+            }
+            
+            if (urlParams.has('compact')) {
+                document.body.classList.add('compact-mode');
+            }
+            
+            // Aplicar escala si está especificada
+            const scale = urlParams.get('scale');
+            if (scale) {
+                document.body.style.transform = `scale(${scale})`;
+                document.body.style.transformOrigin = 'top left';
+            }
+        }
+
+        // Inicializar
+        parseURLParams();
+
+        // Test function - puedes eliminar esto en producción
+        function testMessage() {
+            const testData = {
+                username: 'TestUser',
+                message: '¡Hola desde el overlay personalizado!',
+                source: 'twitch',
+                avatar: null
+            };
+            const messageElement = createChatMessage(testData);
+            addMessage(messageElement);
+        }
+
+        // Mensaje de prueba inicial (eliminar en producción)
+        setTimeout(() => {
+            testMessage();
+            updateViewerCount(42);
+        }, 1000);
+
+        // Compatibilidad con diferentes APIs de SocialStream
+        if (window.SocialStream) {
+            window.SocialStream.onMessage = function(data) {
+                const messageElement = createChatMessage(data);
+                addMessage(messageElement);
+            };
+            
+            window.SocialStream.onViewers = function(count) {
+                updateViewerCount(count);
+            };
+        }
+
+        console.log('Stream Ninja Overlay loaded successfully!');
+    </script>
+</body>
+</html>
